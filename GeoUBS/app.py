@@ -26,6 +26,7 @@ def normalizar_ubs(row):
     if row is None:
         return None
     row = dict(row)
+    row.pop('area_abrangencia', None)  # Evita enviar WKB pesado nas listagens
     for campo in ('servicos', 'equipe', 'especialidades'):
         valor = row.get(campo)
         if isinstance(valor, str):
@@ -214,6 +215,69 @@ def nearest():
     calculadas.sort(key=lambda x: x['distancia_km'])
     return jsonify(calculadas[:5])
 
+@app.route('/api/ubs/areas', methods=['GET'])
+def ubs_areas():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''
+                SELECT id, cnes, nome, ST_AsGeoJSON(area_abrangencia)::json AS geometry
+                FROM ubs
+                WHERE area_abrangencia IS NOT NULL
+                ORDER BY nome
+            ''')
+            features = [
+                {
+                    'type': 'Feature',
+                    'properties': {'id': r['id'], 'cnes': r['cnes'], 'nome': r['nome']},
+                    'geometry': r['geometry'],
+                }
+                for r in cur.fetchall()
+            ]
+    return jsonify({'type': 'FeatureCollection', 'features': features})
+
+
+@app.route('/api/ubs/por-localizacao', methods=['GET'])
+def ubs_por_localizacao():
+    try:
+        lat, lon = float(request.args['lat']), float(request.args['lon'])
+    except (KeyError, ValueError):
+        return jsonify({'erro': 'Informe lat e lon válidos'}), 400
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                '''
+                SELECT * FROM ubs
+                WHERE area_abrangencia IS NOT NULL
+                  AND ST_Covers(area_abrangencia, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+                LIMIT 1
+                ''',
+                (lon, lat),
+            )
+            row = cur.fetchone()
+
+    if row:
+        ubs = normalizar_ubs(row)
+        if ubs['latitude'] is not None and ubs['longitude'] is not None:
+            ubs['distancia_km'] = round(
+                distancia_km(lat, lon, float(ubs['latitude']), float(ubs['longitude'])), 2
+            )
+        return jsonify({'origem': 'area_abrangencia', 'ubs': ubs})
+
+    # Fallback: fora de qualquer polígono, devolve a UBS mais próxima
+    unidades = obter_todas_ubs()
+    calculadas = []
+    for u in unidades:
+        if u['latitude'] is None or u['longitude'] is None:
+            continue
+        u['distancia_km'] = round(distancia_km(lat, lon, float(u['latitude']), float(u['longitude'])), 2)
+        calculadas.append(u)
+    calculadas.sort(key=lambda x: x['distancia_km'])
+
+    if not calculadas:
+        return jsonify({'erro': 'Nenhuma UBS georreferenciada encontrada'}), 404
+
+    return jsonify({'origem': 'proximidade', 'ubs': calculadas[0]})
 
 @app.route('/api/estatisticas', methods=['GET'])
 def estatisticas():
