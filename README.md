@@ -16,6 +16,7 @@ O GeoUBS é um sistema de geoprocessamento voltado ao gerenciamento e visualiza�
 - `setup_database.py` para criar o banco, tabela e dados demonstrativos automaticamente.
 - `queries.sql` com consultas de apoio.
 - API `/api/ubs`, `/api/geocode`, `/api/nearest`, `/api/estatisticas` e `/health`.
+- Áreas de abrangência e micro sub-área da unidade Vila Haro.
 
 ## Estrutura
 
