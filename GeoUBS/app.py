@@ -26,7 +26,7 @@ def normalizar_ubs(row):
     if row is None:
         return None
     row = dict(row)
-    row.pop('area_abrangencia', None)  # Evita enviar WKB pesado nas listagens
+    row.pop('area_abrangencia', None)
     for campo in ('servicos', 'equipe', 'especialidades'):
         valor = row.get(campo)
         if isinstance(valor, str):
@@ -215,6 +215,7 @@ def nearest():
     calculadas.sort(key=lambda x: x['distancia_km'])
     return jsonify(calculadas[:5])
 
+
 @app.route('/api/ubs/areas', methods=['GET'])
 def ubs_areas():
     with get_connection() as conn:
@@ -229,6 +230,32 @@ def ubs_areas():
                 {
                     'type': 'Feature',
                     'properties': {'id': r['id'], 'cnes': r['cnes'], 'nome': r['nome']},
+                    'geometry': r['geometry'],
+                }
+                for r in cur.fetchall()
+            ]
+    return jsonify({'type': 'FeatureCollection', 'features': features})
+
+
+@app.route('/api/ubs/<int:ubs_id>/microareas', methods=['GET'])
+def ubs_microareas(ubs_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''
+                SELECT id, nome, descricao, cor, ST_AsGeoJSON(area)::json AS geometry
+                FROM ubs_microareas
+                WHERE ubs_id = %s
+                ORDER BY nome
+            ''', (ubs_id,))
+            features = [
+                {
+                    'type': 'Feature',
+                    'properties': {
+                        'id': r['id'],
+                        'nome': r['nome'],
+                        'descricao': r['descricao'],
+                        'cor': r['cor'] or '#3388ff',
+                    },
                     'geometry': r['geometry'],
                 }
                 for r in cur.fetchall()
@@ -262,7 +289,24 @@ def ubs_por_localizacao():
             ubs['distancia_km'] = round(
                 distancia_km(lat, lon, float(ubs['latitude']), float(ubs['longitude'])), 2
             )
-        return jsonify({'origem': 'area_abrangencia', 'ubs': ubs})
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    '''
+                    SELECT id, nome, descricao
+                    FROM ubs_microareas
+                    WHERE ubs_id = %s
+                      AND ST_Covers(area, ST_SetSRID(ST_MakePoint(%s, %s), 4326))
+                    LIMIT 1
+                    ''',
+                    (ubs['id'], lon, lat),
+                )
+                micro = cur.fetchone()
+        return jsonify({
+            'origem': 'area_abrangencia',
+            'ubs': ubs,
+            'microarea': dict(micro) if micro else None,
+        })
 
     # Fallback: fora de qualquer polígono, devolve a UBS mais próxima
     unidades = obter_todas_ubs()
@@ -277,7 +321,8 @@ def ubs_por_localizacao():
     if not calculadas:
         return jsonify({'erro': 'Nenhuma UBS georreferenciada encontrada'}), 404
 
-    return jsonify({'origem': 'proximidade', 'ubs': calculadas[0]})
+    return jsonify({'origem': 'proximidade', 'ubs': calculadas[0], 'microarea': None})
+
 
 @app.route('/api/estatisticas', methods=['GET'])
 def estatisticas():

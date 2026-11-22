@@ -49,3 +49,15 @@ ALTER TABLE ubs
 
 CREATE INDEX IF NOT EXISTS idx_ubs_area_abrangencia
     ON ubs USING GIST (area_abrangencia);
+
+CREATE TABLE IF NOT EXISTS ubs_microareas (
+    id SERIAL PRIMARY KEY,
+    ubs_id INTEGER NOT NULL REFERENCES ubs(id) ON DELETE CASCADE,
+    nome VARCHAR(120) NOT NULL,
+    descricao TEXT,
+    cor VARCHAR(20),
+    area GEOMETRY(MultiPolygon, 4326) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ubs_microareas_area
+    ON ubs_microareas USING GIST (area);
