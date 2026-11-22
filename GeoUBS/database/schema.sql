@@ -41,3 +41,11 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_ubs_atualizado
 BEFORE UPDATE ON ubs
 FOR EACH ROW EXECUTE FUNCTION atualizar_ubs_data();
+
+CREATE EXTENSION IF NOT EXISTS postgis;
+
+ALTER TABLE ubs
+    ADD COLUMN IF NOT EXISTS area_abrangencia GEOMETRY(MultiPolygon, 4326);
+
+CREATE INDEX IF NOT EXISTS idx_ubs_area_abrangencia
+    ON ubs USING GIST (area_abrangencia);
