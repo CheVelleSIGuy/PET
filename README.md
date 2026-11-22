@@ -1,4 +1,4 @@
-# GeoUBS — Três Lagoas/Mato Grosso do Sul
+# GeoUBS — Site de Georreferenciamento do PET-Saúde Grupo 1 do municipio de Três Lagoas/Mato Grosso do Sul
 
 O GeoUBS é um sistema de geoprocessamento voltado ao gerenciamento e visualização de Unidades Básicas de Saúde, utilizando dados georreferenciados para representar espacialmente as UBS de Três Lagoas/MS.
 
